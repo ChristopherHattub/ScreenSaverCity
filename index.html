@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#2a1450" />
+  <title>Screensaver City</title>
+  <meta name="description" content="Explore the city that wakes when your screen goes idle. A free 3D browser game." />
+  <meta property="og:title" content="Screensaver City" />
+  <meta property="og:description" content="Explore the city that wakes when your screen goes idle. A free 3D browser game." />
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="ui">
+    <div id="hud">
+      <span id="title"></span>
+      <button id="bookBtn" class="pill">Guidebook <b id="count">0/0</b></button>
+    </div>
+    <div id="toast"></div>
+    <div id="start" class="overlay">
+      <h1 id="startTitle"></h1>
+      <p id="startTag"></p>
+      <button id="play" class="big">Start exploring</button>
+      <p class="help desk">WASD move · Mouse look · Shift run · Space jump · V or scroll: first/third person · G guidebook</p>
+      <p class="help touch">Left thumb: move · Right thumb: look · Buttons: jump and camera</p>
+    </div>
+    <div id="book" class="overlay hidden">
+      <h2>Guidebook</h2>
+      <ul id="bookList"></ul>
+      <div class="row"><button id="closeBook" class="big">Back to the city</button><button id="resetBook" class="pill">Reset progress</button></div>
+    </div>
+  </div>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>
