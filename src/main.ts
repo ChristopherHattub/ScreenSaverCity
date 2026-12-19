@@ -57,7 +57,7 @@ const vehicles: Vehicle[] = [
   new Vehicle('car', 140, 10.8, Math.PI / 2, CAR_COLORS[2]),
   new Vehicle('car', -20, -230.8, -Math.PI / 2, CAR_COLORS[3]),
   new Vehicle('car', 120, -241.2, Math.PI / 2, CAR_COLORS[4]),
-  new Vehicle('boat', -24, -12, Math.PI, undefined),
+  new Vehicle('boat', -24, -12, 0, undefined),
   new Vehicle('boat', 24, -202, 0, undefined),
   new Vehicle('boat', -64, -64, Math.PI, undefined),
 ];
@@ -120,6 +120,8 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
+if (qs.has('debug')) (window as unknown as Record<string, unknown>).__game = { player, vehicles, discovery, renderer };
+
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -129,7 +131,7 @@ renderer.setAnimationLoop(() => {
   // Enter / exit vehicles
   let near: Vehicle | null = null;
   if (!player.vehicle) {
-    let best = 4.5;
+    let best = 5;
     for (const v of vehicles) { const d = v.pos.distanceTo(player.pos); if (d < best) { best = d; near = v; } }
   }
   if (!paused && input.interactPressed) {
