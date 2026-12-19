@@ -5,6 +5,8 @@ export class Input {
   run = false;
   jumpPressed = false;
   togglePressed = false;
+  interactPressed = false;
+  useButton: HTMLButtonElement | null = null;
   zoomDelta = 0;
   readonly isTouch: boolean;
 
@@ -22,6 +24,7 @@ export class Input {
       this.keys.add(e.code);
       if (e.code === 'Space') this.jumpPressed = true;
       if (e.code === 'KeyV') this.togglePressed = true;
+      if (e.code === 'KeyE' || e.code === 'KeyF') this.interactPressed = true;
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
@@ -52,7 +55,12 @@ export class Input {
     const cam = document.createElement('button');
     cam.className = 'tbtn cam';
     cam.textContent = '1P/3P';
-    this.ui.append(stick, jump, cam);
+    const use = document.createElement('button');
+    use.className = 'tbtn use hidden';
+    use.textContent = 'Drive';
+    this.useButton = use;
+    this.ui.append(stick, jump, cam, use);
+    use.addEventListener('touchstart', (e) => { e.preventDefault(); this.interactPressed = true; });
 
     jump.addEventListener('touchstart', (e) => { e.preventDefault(); this.jumpPressed = true; });
     cam.addEventListener('touchstart', (e) => { e.preventDefault(); this.togglePressed = true; });
@@ -123,7 +131,7 @@ export class Input {
   /** Call at end of frame to clear one-shot inputs. */
   endFrame() {
     this.lookDelta.x = this.lookDelta.y = 0;
-    this.jumpPressed = this.togglePressed = false;
+    this.jumpPressed = this.togglePressed = this.interactPressed = false;
     this.zoomDelta = 0;
   }
 }

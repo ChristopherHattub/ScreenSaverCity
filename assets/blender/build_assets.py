@@ -14,12 +14,14 @@ OUT_DIR = globals().get('OUT_DIR') or os.path.join(os.path.expanduser('~'), 'Scr
 os.makedirs(OUT_DIR, exist_ok=True)
 
 PAL = {
-    'bldA': 0xc94f8f, 'bldB': 0x8f4fc9, 'bldC': 0xf28fb0, 'bldD': 0x5a3a9a, 'trim': 0x3a1e5c,
-    'window': 0xffd27a, 'neon': 0x5ef2ff, 'silhouette': 0x4a2470, 'player': 0xffe3f0, 'white': 0xf4eef8,
-    'dark': 0x1c0d2e, 'phone': 0x1f4fbf, 'phoneDark': 0x163a8c, 'metal': 0x5a6a7a, 'metalLight': 0x6a7a8a,
-    'eyes': 0x9dff7a, 'saucer': 0xbfc7d6, 'lava': 0xff7a3c, 'rock': 0x3a1a52, 'robot': 0x24123a,
-    'fin': 0x4a5a72, 'clockFace': 0xfff1d6, 'sidewalk': 0x6b4a8a, 'black': 0x111111, 'umbrella': 0x222233,
+    'bldA': 0x6b3fa0, 'bldB': 0x4a2d86, 'bldC': 0x8c4fb8, 'bldD': 0x3a2470, 'trim': 0x22124a,
+    'window': 0xffb86b, 'neon': 0xff5fd2, 'cyan': 0x5ef2ff, 'silhouette': 0x3b2470, 'player': 0xffe3f0, 'white': 0xf1e6ff,
+    'dark': 0x150a28, 'phone': 0x1f4fbf, 'phoneDark': 0x163a8c, 'metal': 0x5a5a80, 'metalLight': 0x7a7aa0,
+    'eyes': 0xffd34a, 'saucer': 0xbfc7d6, 'lava': 0xff7a3c, 'rock': 0x2e1850, 'robot': 0x1f0f38,
+    'fin': 0x4a4a72, 'clockFace': 0xfff1d6, 'sidewalk': 0x5a3f8a, 'black': 0x111111, 'umbrella': 0x222233,
     'red': 0xd8434e, 'smoke': 0x6a3a7a, 'mint': 0x6fe3c1, 'gold': 0xe8b84a, 'glass': 0x9ff3ff,
+    'bridge': 0xc0395a, 'wood': 0x6a4a5a, 'palmTrunk': 0x5a3a4a, 'palmLeaf': 0x2f8a7a, 'sand': 0xc79ab0,
+    'carBody': 0xd85a8a, 'tire': 0x161020, 'chrome': 0xd8d0f0, 'hullBoat': 0xf1e6ff, 'marquee': 0xffe08a,
 }
 
 def lin(c):
@@ -35,13 +37,13 @@ def mat(key, emit=False):
     if m is None:
         m = bpy.data.materials.new(name)
         m.use_nodes = True
-        bsdf = m.node_tree.nodes.get('Principled BSDF')
-        bsdf.inputs['Base Color'].default_value = hexlin(PAL[key])
-        bsdf.inputs['Roughness'].default_value = 0.9
-        if emit:
-            bsdf.inputs['Emission Color'].default_value = hexlin(PAL[key])
-            bsdf.inputs['Emission Strength'].default_value = 1.0
-        m.diffuse_color = hexlin(PAL[key])
+    bsdf = m.node_tree.nodes.get('Principled BSDF')
+    bsdf.inputs['Base Color'].default_value = hexlin(PAL[key])
+    bsdf.inputs['Roughness'].default_value = 0.9
+    if emit:
+        bsdf.inputs['Emission Color'].default_value = hexlin(PAL[key])
+        bsdf.inputs['Emission Strength'].default_value = 1.0
+    m.diffuse_color = hexlin(PAL[key])
     return m
 
 # ---------- scene / collection helpers ----------
@@ -117,10 +119,11 @@ def disc(name, col, r, loc, matkey, parent=None, seg=24, emit=True, rot=(math.pi
     return _finish(o, col, parent, matkey, emit, 0)
 
 def export(col, name):
-    for o in bpy.context.view_layer.objects:
-        o.select_set(False)
     # make the asset scene active so its objects are selectable
     bpy.context.window.scene = scene()
+    for o in scene().objects:
+        if o is not None:
+            o.select_set(False)
     for o in col.objects:
         o.select_set(True)
     path = os.path.join(OUT_DIR, name + '.glb')
@@ -160,7 +163,7 @@ def deco_building(name, w, d, h, color, tiers, crown, fins, seed):
             # ground floor: awning + door + shopfront glow
             box('awning', col, (cw * 0.6, 1.4, 0.25), (0, -cd / 2 - 0.7, 3.0), 'trim', root, rot=(0.25, 0, 0))
             box('door', col, (1.4, 0.1, 2.4), (0, -cd / 2 - 0.05, 1.2), 'dark', root)
-            box('shop', col, (cw * 0.6, 0.06, 1.2), (0, -cd / 2 - 0.04, 3.8), 'neon', root, emit=True)
+            box('shop', col, (cw * 0.6, 0.06, 1.2), (0, -cd / 2 - 0.04, 3.8), 'cyan' if seed % 2 else 'neon', root, emit=True)
         z += th
         cw *= 0.72
         cd *= 0.72
@@ -376,6 +379,198 @@ def build_player():
     sphere('scarf', col, 0.3, (0, 0, 1.08), 'bldA', root, scale=(1.2, 1.1, 0.35), seg=12)
     return export(col, 'player')
 
+# ---------- text helper (signs) ----------
+def text_mesh(name, col, body, size, loc, matkey, parent=None, emit=True, extrude=0.05, rot=(math.pi / 2, 0, 0), align='CENTER'):
+    cu = bpy.data.curves.new(name + '_curve', type='FONT')
+    cu.body = body
+    cu.size = size
+    cu.extrude = extrude
+    cu.align_x = align
+    cu.align_y = 'CENTER'
+    tmp = bpy.data.objects.new(name + '_tmp', cu)
+    scene().collection.objects.link(tmp)
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(tmp.evaluated_get(dg))
+    bpy.data.objects.remove(tmp, do_unlink=True)
+    bpy.data.curves.remove(cu)
+    o = bpy.data.objects.new(name, me)
+    o.location = loc
+    o.rotation_euler = rot
+    return _finish(o, col, parent, matkey, emit, 0)
+
+def build_theater():
+    # Generic Art Deco movie palace: tall vertical blade sign, arched entry, glowing marquee.
+    col, root = new_asset('theater')
+    w, d, h = 18, 16, 16
+    box('hall', col, (w, d, h), (0, 0, h / 2), 'bldB', root, bevel=0.1)
+    box('crown', col, (w * 0.6, d * 0.8, 4), (0, 0, h + 2), 'bldA', root, bevel=0.1)
+    box('cornice', col, (w + 0.4, d + 0.4, 0.5), (0, 0, h), 'trim', root)
+    # arched window band
+    for i in range(-2, 3):
+        box(f'arch{i}', col, (2.2, 0.1, 4.5), (i * 3.2, -d / 2 - 0.05, 10), 'window', root, emit=True)
+        sphere(f'archtop{i}', col, 1.1, (i * 3.2, -d / 2 - 0.05, 12.25), 'window', root, scale=(1, 0.05, 1), emit=True)
+    # blade sign
+    box('blade', col, (2.2, 1.0, 14), (0, -d / 2 - 1.2, 18), 'trim', root, bevel=0.06)
+    box('blade_edge', col, (2.4, 0.9, 13.6), (0, -d / 2 - 1.2, 18), 'neon', root, emit=True)
+    for i, ch in enumerate('SCREEN'):
+        text_mesh(f'blade_l{i}', col, ch, 1.6, (0, -d / 2 - 1.75, 23.5 - i * 2.1), 'marquee', root)
+    sphere('blade_tip', col, 0.6, (0, -d / 2 - 1.2, 25.6), 'marquee', root, emit=True)
+    # marquee
+    box('marquee', col, (12, 2.6, 2.2), (0, -d / 2 - 1.6, 5.6), 'trim', root, bevel=0.08)
+    box('marquee_face', col, (11, 0.1, 1.6), (0, -d / 2 - 2.95, 5.6), 'white', root, emit=True)
+    text_mesh('marquee_text', col, 'NOW SHOWING', 0.95, (0, -d / 2 - 3.05, 5.55), 'neon', root)
+    box('marquee_lights', col, (12.4, 2.8, 0.25), (0, -d / 2 - 1.6, 6.85), 'marquee', root, emit=True)
+    # entrance
+    box('entry_glow', col, (8, 0.1, 3.6), (0, -d / 2 - 0.05, 1.8), 'window', root, emit=True)
+    for i in (-1, 1):
+        box(f'pillar{i}', col, (0.8, 0.8, 4.4), (i * 4.6, -d / 2 - 0.3, 2.2), 'bldA', root)
+        box(f'poster{i}', col, (1.6, 0.08, 2.4), (i * 6.8, -d / 2 - 0.05, 2.0), 'cyan', root, emit=True)
+    box('ticket_booth', col, (1.6, 1.4, 2.4), (0, -d / 2 - 0.9, 1.2), 'gold', root, bevel=0.05)
+    return export(col, 'theater')
+
+def build_diner():
+    # Streamlined chrome diner with rounded ends and a rooftop neon sign.
+    col, root = new_asset('diner')
+    L, D, H = 16, 8, 4.2
+    box('body', col, (L - D, D, H), (0, 0, H / 2 + 0.6), 'bldC', root)
+    for sx in (-1, 1):
+        cyl(f'end{sx}', col, D / 2, D / 2, H, (sx * (L - D) / 2, 0, H / 2 + 0.6), 'bldC', root, seg=20)
+        cyl(f'end_band{sx}', col, D / 2 + 0.05, D / 2 + 0.05, 0.4, (sx * (L - D) / 2, 0, 1.4), 'chrome', root, seg=20)
+    box('band', col, (L - D, D + 0.1, 0.4), (0, 0, 1.4), 'chrome', root)
+    box('window_strip', col, (L - D + 2, 0.1, 1.4), (0, -D / 2 - 0.05, 3.0), 'window', root, emit=True)
+    box('roof', col, (L - D, D + 0.6, 0.4), (0, 0, H + 0.8), 'trim', root)
+    box('base', col, (L + 0.4, D + 0.4, 0.6), (0, 0, 0.3), 'trim', root)
+    box('door', col, (1.4, 0.1, 2.4), (0, -D / 2 - 0.08, 1.8), 'dark', root)
+    box('step', col, (2.4, 1.2, 0.3), (0, -D / 2 - 0.6, 0.15), 'chrome', root)
+    box('sign_post', col, (0.3, 0.3, 2.0), (0, 0, H + 1.8), 'trim', root)
+    box('sign_board', col, (7.5, 0.4, 2.0), (0, 0, H + 3.6), 'trim', root, bevel=0.08)
+    text_mesh('sign_text', col, 'DINER', 1.5, (0, -0.25, H + 3.55), 'neon', root)
+    box('sign_trim', col, (7.8, 0.3, 0.15), (0, 0, H + 4.7), 'cyan', root, emit=True)
+    return export(col, 'diner')
+
+def build_bridge():
+    # Suspension bridge along Blender Y (game Z). Deck spans y in [-115, 115].
+    col, root = new_asset('bridge')
+    span, deck_w = 230, 13
+    box('deck', col, (deck_w, span, 1.0), (0, 0, 0.0), 'trim', root)
+    box('road', col, (deck_w - 2, span, 0.05), (0, 0, 0.52), 'dark', root)
+    for sx in (-1, 1):
+        box(f'rail{sx}', col, (0.3, span, 1.0), (sx * (deck_w / 2 - 0.15), 0, 1.0), 'bridge', root)
+    towers = (-62, 62)
+    for ty in towers:
+        for sx in (-1, 1):
+            box(f'tower_{ty}_{sx}', col, (1.6, 2.2, 52), (sx * (deck_w / 2 + 0.4), ty, 26), 'bridge', root)
+        for z in (20, 36, 50):
+            box(f'tower_beam_{ty}_{z}', col, (deck_w + 2.4, 1.6, 1.6), (0, ty, z), 'bridge', root)
+        sphere(f'tower_light_{ty}', col, 0.7, (0, ty, 52.6), 'red', root, emit=True)
+    # main cables as segmented catenary + vertical hangers
+    def cable_z(y):
+        if abs(y) <= 62:
+            return 12 + 38 * (y / 62) ** 2
+        return 50 - 44 * ((abs(y) - 62) / 53)
+    ys = list(range(-115, 116, 5))
+    k = 0
+    for sx in (-1, 1):
+        x = sx * (deck_w / 2 + 0.4)
+        for i in range(len(ys) - 1):
+            y0, y1 = ys[i], ys[i + 1]
+            z0, z1 = cable_z(y0), cable_z(y1)
+            ln = math.hypot(y1 - y0, z1 - z0)
+            ang = math.atan2(z1 - z0, y1 - y0)
+            box(f'cable{k}', col, (0.35, ln, 0.35), (x, (y0 + y1) / 2, (z0 + z1) / 2), 'bridge', root, rot=(ang, 0, 0))
+            k += 1
+            hz = cable_z(y0)
+            if hz > 2:
+                box(f'hanger{k}', col, (0.1, 0.1, hz - 1), (x, y0, (hz + 1) / 2), 'bridge', root)
+    for i, y in enumerate(range(-110, 111, 20)):
+        for sx in (-1, 1):
+            sphere(f'deck_light_{i}_{sx}', col, 0.25, (sx * (deck_w / 2 - 0.2), y, 1.7), 'window', root, seg=6, rings=4, emit=True)
+    return export(col, 'bridge')
+
+def build_lighthouse():
+    col, root = new_asset('lighthouse')
+    cyl('base', col, 4.5, 4.2, 2, (0, 0, 1), 'rock', root, seg=12)
+    for i in range(6):
+        cyl(f'stripe{i}', col, 2.6 - i * 0.18, 2.6 - (i + 1) * 0.18, 3, (0, 0, 3.5 + i * 3), 'white' if i % 2 == 0 else 'red', root, seg=14)
+    cyl('gallery', col, 2.4, 2.4, 0.4, (0, 0, 20.2), 'trim', root, seg=14)
+    cyl('lamp_room', col, 1.3, 1.3, 2.4, (0, 0, 21.6), 'window', root, seg=12, emit=True)
+    cyl('cap', col, 1.7, 0.2, 2.2, (0, 0, 23.9), 'trim', root, seg=12)
+    pivot = bpy.data.objects.new('beam_pivot', None)
+    col.objects.link(pivot)
+    pivot.parent = root
+    pivot.location = (0, 0, 21.6)
+    cyl('light_beam', col, 0.6, 5, 60, (0, -30, 0), 'marquee', pivot, seg=10, emit=True, cap=False, rot=(math.pi / 2, 0, 0))
+    return export(col, 'lighthouse')
+
+def build_pier():
+    col, root = new_asset('pier')
+    L = 16
+    box('deck', col, (4, L, 0.3), (0, -L / 2, 0.15), 'wood', root)
+    for y in range(0, L + 1, 4):
+        for sx in (-1.8, 1.8):
+            cyl(f'post{y}{sx}', col, 0.18, 0.18, 2.6, (sx, -y, -0.9), 'wood', root, seg=6)
+    for sx in (-1.9, 1.9):
+        box(f'rail{sx}', col, (0.12, L, 0.12), (sx, -L / 2, 1.1), 'wood', root)
+    sphere('pier_lamp', col, 0.3, (1.8, -L, 1.6), 'window', root, seg=8, rings=6, emit=True)
+    return export(col, 'pier')
+
+def build_palm():
+    col, root = new_asset('palm')
+    z, x = 0.0, 0.0
+    for i in range(6):
+        cyl(f'trunk{i}', col, 0.35 - i * 0.03, 0.32 - i * 0.03, 1.4, (x, 0, z + 0.7), 'palmTrunk', root, seg=7, rot=(0, 0.12 * i, 0))
+        z += 1.35
+        x += 0.17 * i
+    for i in range(7):
+        a = i / 7 * math.tau
+        box(f'leaf{i}', col, (3.6, 0.9, 0.08), (x + math.cos(a) * 1.6, math.sin(a) * 1.6, z - 0.3), 'palmLeaf', root,
+            rot=(0, 0.35, a))
+    sphere('coconuts', col, 0.35, (x, 0, z - 0.4), 'wood', root, seg=8, rings=6)
+    return export(col, 'palm')
+
+def build_car():
+    # Generic 1950s-style sedan. Front = -Y. Wheels named for spinning. Body uses 'carBody' (recoloured per car in game).
+    col, root = new_asset('car')
+    box('body_low', col, (2.0, 4.6, 0.7), (0, 0, 0.75), 'carBody', root, bevel=0.15)
+    box('cabin', col, (1.7, 2.3, 0.7), (0, 0.3, 1.4), 'carBody', root, bevel=0.15)
+    box('glass', col, (1.72, 2.0, 0.5), (0, 0.3, 1.42), 'dark', root)
+    box('chrome_strip', col, (2.05, 4.0, 0.08), (0, 0, 0.95), 'chrome', root)
+    box('bumper_f', col, (2.1, 0.2, 0.25), (0, -2.35, 0.5), 'chrome', root)
+    box('bumper_r', col, (2.1, 0.2, 0.25), (0, 2.35, 0.5), 'chrome', root)
+    for sx in (-0.65, 0.65):
+        sphere(f'headlight{sx}', col, 0.17, (sx, -2.3, 0.85), 'marquee', root, seg=8, rings=6, emit=True)
+        box(f'taillight{sx}', col, (0.3, 0.08, 0.2), (sx, 2.32, 0.9), 'red', root, emit=True)
+        box(f'fin{sx}', col, (0.12, 0.9, 0.35), (sx * 1.35, 1.9, 1.2), 'carBody', root)
+    for name, wx, wy in (('wheel_fl', -0.95, -1.45), ('wheel_fr', 0.95, -1.45), ('wheel_rl', -0.95, 1.45), ('wheel_rr', 0.95, 1.45)):
+        w = bpy.data.objects.new(name, None)
+        col.objects.link(w)
+        w.parent = root
+        w.location = (wx, wy, 0.42)
+        cyl(name + '_tire', col, 0.42, 0.42, 0.32, (0, 0, 0), 'tire', w, seg=12, rot=(0, math.pi / 2, 0))
+        cyl(name + '_cap', col, 0.2, 0.2, 0.34, (0, 0, 0), 'chrome', w, seg=8, rot=(0, math.pi / 2, 0))
+    return export(col, 'car')
+
+def build_speedboat():
+    col, root = new_asset('speedboat')
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=(2.2, 5.5, 0.9), verts=bm.verts)
+    for v in bm.verts:
+        if v.co.y < 0:  # taper the bow
+            v.co.x *= 0.25 if v.co.z < 0 else 0.45
+            if v.co.z < 0:
+                v.co.y += 0.6
+    o = _mesh_from_bm('hull', bm)
+    o.location = (0, 0, 0.2)
+    _finish(o, col, root, 'hullBoat', False, 0.06)
+    box('stripe', col, (2.25, 4.6, 0.15), (0, 0.45, 0.05), 'neon', root, emit=True)
+    box('deck', col, (1.9, 3.0, 0.1), (0, 0.9, 0.66), 'wood', root)
+    box('windshield', col, (1.8, 0.1, 0.6), (0, -0.4, 1.0), 'glass', root, emit=True, rot=(-0.5, 0, 0))
+    box('seat', col, (1.4, 0.7, 0.5), (0, 0.8, 0.9), 'red', root, bevel=0.08)
+    box('motor', col, (0.6, 0.6, 1.1), (0, 2.9, 0.7), 'dark', root, bevel=0.06)
+    sphere('nav_light', col, 0.12, (0, -2.4, 0.8), 'cyan', root, seg=6, rings=4, emit=True)
+    return export(col, 'speedboat')
+
 def build_all():
     out = []
     out += build_buildings()
@@ -390,6 +585,14 @@ def build_all():
     out.append(build_volcano())
     out.append(build_robot())
     out.append(build_player())
+    out.append(build_theater())
+    out.append(build_diner())
+    out.append(build_bridge())
+    out.append(build_lighthouse())
+    out.append(build_pier())
+    out.append(build_palm())
+    out.append(build_car())
+    out.append(build_speedboat())
     return out
 
 if __name__ == '__main__' or globals().get('RUN_ALL', True):

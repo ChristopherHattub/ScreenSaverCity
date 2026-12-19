@@ -27,7 +27,7 @@ export class Discovery {
       let hit = false;
       if (egg.mode === 'near') {
         hit = Math.hypot(wp.x - playerPos.x, wp.z - playerPos.z) < (egg.radius ?? 4);
-      } else if (!egg.zone || playerPos.z < egg.zone.zMax) {
+      } else if (wp.distanceTo(camera.position) < (egg.maxDist ?? 300)) {
         const to = wp.clone().sub(camera.position).normalize();
         hit = THREE.MathUtils.radToDeg(camDir.angleTo(to)) < (egg.maxAngleDeg ?? 6);
       }

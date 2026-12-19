@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { toon, flat } from './materials';
+import { toon, flat, toonUnique } from './materials';
 
 // Blender material naming convention: 'pal_<key>' = toon shaded, 'emit_<key>' = unlit glow.
 function convertMaterial(src: THREE.Material): THREE.Material {
   const color = (src as THREE.MeshStandardMaterial).color?.getHex(THREE.SRGBColorSpace) ?? 0xffffff;
+  if (src.name === 'pal_carBody') { const m = toonUnique(color); m.name = 'paint'; return m; }
   if (src.name.startsWith('emit_glass')) return flat(color, { transparent: true, opacity: 0.35, depthWrite: false });
   return src.name.startsWith('emit_') ? flat(color) : toon(color);
 }

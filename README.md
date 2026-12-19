@@ -10,12 +10,16 @@ npm run dev      # http://localhost:5173 (also on your LAN for phone testing)
 npm run build    # static site in dist/
 ```
 
-URL params for testing: `?play` skips the title screen, `?fp` starts in first person, `?at=x,z,yawDeg` sets the spawn (e.g. `?play&at=0,-85,0` = waterfront).
+URL params for testing: `?play` skips the title screen, `?fp` starts in first person, `?at=x,z,yawDeg` sets the spawn (e.g. `?play&at=-40,8,180` = the movie palace, `?play&at=216,-20,0` = the bridge).
+
+## Map
+
+Two parallel shores run east-west with a bay between them (`src/world/layout.ts`). The near shore has Main Street (clock tower, movie palace, diner); the far shore is the background city. Three islands sit in the bay (lighthouse, palms, rocks) and a suspension bridge crosses the east end. Cars drive on land, speedboats on water.
 
 ## Controls
 
-- Desktop: WASD move, mouse look (click to lock), Shift run, Space jump, V or scroll wheel to switch first/third person, G guidebook.
-- Touch: left thumb joystick, right thumb drag to look, on-screen Jump and 1P/3P buttons.
+- Desktop: WASD move, mouse look (click to lock), Shift run/boost, Space jump, E get in/out of cars and boats, V or scroll wheel to switch first/third person, G guidebook.
+- Touch: left thumb joystick, right thumb drag to look, on-screen Jump, 1P/3P and Drive buttons.
 
 ## Layout
 

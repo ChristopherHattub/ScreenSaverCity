@@ -30,3 +30,8 @@ export function flat(color: number, opts: THREE.MeshBasicMaterialParameters = {}
   }
   return m;
 }
+
+/** A toon material that is not shared, for things that get recoloured per instance (car paint). */
+export function toonUnique(color: number): THREE.MeshToonMaterial {
+  return new THREE.MeshToonMaterial({ color, gradientMap: gradient });
+}

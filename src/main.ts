@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { GAME_NAME, GAME_TAGLINE, PALETTE } from './config';
 import { Input } from './engine/input';
-import { buildSky, buildGround, buildStreet, buildSkyline } from './world/city';
+import { buildSky, buildGround, buildCity, buildSkyline, CITY_MODELS } from './world/city';
 import { buildLandmarks } from './world/landmarks';
 import { Player } from './game/player';
 import { Discovery } from './game/discovery';
 import { EGGS } from './content/eggs';
 import { loadModels } from './engine/models';
-import { STREET_MODELS } from './world/city';
+import { Vehicle, Traffic } from './game/vehicles';
+import { CAR_COLORS } from './config';
 import { LANDMARK_MODELS } from './world/landmarks';
 
 document.title = GAME_NAME;
@@ -25,8 +26,8 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.5 : 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(PALETTE.fog, 40, 420);
-const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 2000);
+scene.fog = new THREE.Fog(PALETTE.fog, 60, 650);
+const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 3200);
 
 scene.add(new THREE.HemisphereLight(0xffc6e8, 0x3b2357, 1.4));
 const moonLight = new THREE.DirectionalLight(0xbfa8ff, 1.6);
@@ -35,13 +36,13 @@ scene.add(moonLight);
 
 const playBtn = $('play') as HTMLButtonElement;
 playBtn.disabled = true;
-await loadModels([...STREET_MODELS, ...LANDMARK_MODELS, 'player'], (d, n) => { playBtn.textContent = `Loading city ${Math.round((d / n) * 100)}%`; });
+await loadModels([...CITY_MODELS, ...LANDMARK_MODELS, 'player', 'car', 'speedboat'], (d, n) => { playBtn.textContent = `Loading city ${Math.round((d / n) * 100)}%`; });
 playBtn.disabled = false;
 playBtn.textContent = 'Start exploring';
 
 buildSky(scene);
 buildGround(scene);
-buildStreet(scene);
+buildCity(scene);
 buildSkyline(scene);
 const landmarks = buildLandmarks(scene);
 
@@ -49,19 +50,35 @@ const input = new Input(canvas, $('ui'));
 const player = new Player(scene, camera);
 const discovery = new Discovery(landmarks);
 
+// Drivable vehicles: parked cars on both shores, speedboats at the piers.
+const vehicles: Vehicle[] = [
+  new Vehicle('car', -70, 10.8, Math.PI / 2, CAR_COLORS[0]),
+  new Vehicle('car', 50, 21.2, -Math.PI / 2, CAR_COLORS[1]),
+  new Vehicle('car', 140, 10.8, Math.PI / 2, CAR_COLORS[2]),
+  new Vehicle('car', -20, -230.8, -Math.PI / 2, CAR_COLORS[3]),
+  new Vehicle('car', 120, -241.2, Math.PI / 2, CAR_COLORS[4]),
+  new Vehicle('boat', -24, -12, Math.PI, undefined),
+  new Vehicle('boat', 24, -202, 0, undefined),
+  new Vehicle('boat', -64, -64, Math.PI, undefined),
+];
+for (const v of vehicles) scene.add(v.root);
+const traffic = new Traffic(scene);
+const prompt = $('prompt');
+const speedo = $('speed');
+
 // UI
 const count = $('count');
 const updateCount = () => { count.textContent = `${discovery.found.size}/${discovery.total}`; };
 updateCount();
 let toastTimer = 0;
-discovery.onFound = (egg) => {
-  updateCount();
+function showToast(text: string) {
   const t = $('toast');
-  t.textContent = `Found: ${egg.name}`;
+  t.textContent = text;
   t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => t.classList.remove('show'), 2600);
-};
+}
+discovery.onFound = (egg) => { updateCount(); showToast(`Found: ${egg.name}`); };
 const book = $('book');
 const openBook = () => {
   const list = $('bookList');
@@ -109,8 +126,29 @@ renderer.setAnimationLoop(() => {
   const t = clock.elapsedTime;
   input.poll();
   const paused = !$('start').classList.contains('hidden') || !book.classList.contains('hidden');
+  // Enter / exit vehicles
+  let near: Vehicle | null = null;
+  if (!player.vehicle) {
+    let best = 4.5;
+    for (const v of vehicles) { const d = v.pos.distanceTo(player.pos); if (d < best) { best = d; near = v; } }
+  }
+  if (!paused && input.interactPressed) {
+    if (player.vehicle) {
+      const spot = player.vehicle.exitSpot();
+      if (spot) player.exit(spot); else showToast('Get closer to land to get out');
+    } else if (near) player.enter(near);
+  }
+  const label = player.vehicle ? (player.vehicle.kind === 'boat' ? 'Get out' : 'Get out') : near ? (near.kind === 'boat' ? 'Take the boat' : 'Drive') : '';
+  prompt.textContent = player.vehicle ? '' : near ? (isTouch ? '' : `E: ${label}`) : '';
+  prompt.classList.toggle('show', !!prompt.textContent && !paused);
+  if (input.useButton) { input.useButton.textContent = label; input.useButton.classList.toggle('hidden', !label || paused); }
+  speedo.style.display = player.vehicle ? 'block' : 'none';
+  if (player.vehicle) speedo.textContent = `${Math.round(Math.abs(player.vehicle.speed) * 2.237)} mph`;
+
   if (!paused) player.update(dt, input);
-  else player.update(0, { ...input, move: { x: 0, y: 0 }, lookDelta: { x: 0, y: 0 }, jumpPressed: false, togglePressed: false, zoomDelta: 0 } as Input);
+  else player.update(0, { ...input, move: { x: 0, y: 0 }, lookDelta: { x: 0, y: 0 }, jumpPressed: false, togglePressed: false, interactPressed: false, zoomDelta: 0 } as Input);
+  for (const v of vehicles) if (v !== player.vehicle) v.idle(dt);
+  traffic.update(paused ? 0 : dt, [player.pos, ...vehicles.filter((v) => v.kind === 'car').map((v) => v.pos)]);
   for (const l of landmarks) l.update?.(t);
   if (!paused) discovery.update(player.pos, camera);
   renderer.render(scene, camera);

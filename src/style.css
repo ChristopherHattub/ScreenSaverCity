@@ -26,3 +26,9 @@ body.is-touch .desk, body:not(.is-touch) .touch { display: none; }
 .tbtn { position: absolute; width: 72px; height: 72px; border-radius: 50%; border: 3px solid #fff; background: rgba(201,79,143,.6); color: #fff; font: inherit; font-weight: 800; font-size: 13px; }
 .tbtn.jump { right: 24px; bottom: calc(28px + env(safe-area-inset-bottom)); }
 .tbtn.cam { right: 108px; bottom: calc(60px + env(safe-area-inset-bottom)); width: 58px; height: 58px; font-size: 11px; }
+.tbtn.use { right: 24px; bottom: calc(120px + env(safe-area-inset-bottom)); background: rgba(94,242,255,.55); }
+.tbtn.hidden { display: none; }
+#prompt { position: absolute; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: rgba(20,11,54,.8); border: 2px solid #5ef2ff; padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 14px; display: none; white-space: nowrap; }
+#prompt.show { display: block; }
+#speed { position: absolute; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); font-weight: 800; font-size: 22px; text-shadow: 0 2px 0 #22124a; display: none; }
+body.is-touch #speed { right: auto; left: 50%; transform: translateX(-50%); bottom: calc(150px + env(safe-area-inset-bottom)); }
