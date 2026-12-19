@@ -164,7 +164,7 @@ if (at && at.length >= 2 && at.every(Number.isFinite)) { player.pos.x = at[0]; p
 const lowFx = isTouch || qs.has('lowfx');
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), lowFx ? 0.55 : 0.7, 0.45, 0.8);
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), lowFx ? 0.5 : 0.6, 0.4, 0.88);
 if (!qs.has('nofx')) composer.addPass(bloom);
 composer.addPass(new OutputPass());
 
