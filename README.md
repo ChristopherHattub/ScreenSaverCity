@@ -24,8 +24,15 @@ URL params for testing: `?play` skips the title screen, `?fp` starts in first pe
 - `src/world/`: city generator, landmarks, colliders.
 - `src/game/`: player controller + camera, discovery/guidebook.
 - `src/content/eggs.ts`: easter egg data. Add an entry + a landmark with the same id.
-- `assets/blender/`: Blender source files and export scripts (coming next). Exported `.glb` goes in `public/models/`.
+- `assets/blender/build_assets.py`: builds every 3D model procedurally in Blender and exports `.glb` files. Run it in Blender, then copy the output into `public/models/`.
 
 ## Status
 
-Phase 0 prototype: grey-box Main Street, waterfront and far shore, 9 placeholder easter eggs, saves to localStorage. Placeholder primitives will be replaced by Blender-made models.
+Phase 0 done: Main Street, waterfront and far shore built from Blender models (6 Art Deco building variants, lamps, 9 landmark models, player character), 9 easter eggs, saves to localStorage.
+
+## Rebuilding the models
+
+1. Open Blender (5.x), Scripting tab, run `exec(open('assets/blender/build_assets.py').read())` with `OUT_DIR` set to a folder of your choice.
+2. Copy the exported `.glb` files into `public/models/`.
+
+Material names drive in-game shading: `pal_<key>` becomes toon-shaded, `emit_<key>` becomes unlit glow. Object names listed in `src/world/landmarks.ts` are animated by the game, so keep them when editing.

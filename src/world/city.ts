@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PALETTE } from '../config';
 import { toon, flat } from '../engine/materials';
 import { addBoxCollider } from './colliders';
+import { instancedModel } from '../engine/models';
 
 // Deterministic RNG so the city is identical on every load.
 function rng(seed: number) {
@@ -85,100 +86,49 @@ export function buildGround(scene: THREE.Scene) {
   scene.add(rail);
 }
 
-/** Art Deco block: stacked setbacks, fins, a crown, lit windows. */
-function decoBuilding(r: () => number, w: number, d: number, h: number, color: number): THREE.Group {
-  const g = new THREE.Group();
-  const tiers = 1 + Math.floor(r() * 3);
-  let y = 0, cw = w, cd = d, th = h * (tiers === 1 ? 1 : 0.6);
-  for (let t = 0; t < tiers; t++) {
-    const b = new THREE.Mesh(new THREE.BoxGeometry(cw, th, cd), toon(color));
-    b.position.y = y + th / 2;
-    g.add(b);
-    // trim band at top of each tier
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(cw + 0.3, 0.4, cd + 0.3), toon(PALETTE.trim));
-    trim.position.y = y + th;
-    g.add(trim);
-    y += th;
-    cw *= 0.7; cd *= 0.7; th = (h - y) > 2 ? Math.max(3, (h * 0.4) / tiers) : 2;
-  }
-  // crown spire
-  if (r() > 0.5) {
-    const sp = new THREE.Mesh(new THREE.ConeGeometry(Math.min(cw, cd) * 0.35, 4 + r() * 6, 4), toon(PALETTE.trim));
-    sp.position.y = y + 2;
-    g.add(sp);
-  }
-  // vertical fins on the street face
-  const fins = 2 + Math.floor(r() * 3);
-  for (let i = 0; i < fins; i++) {
-    const f = new THREE.Mesh(new THREE.BoxGeometry(0.35, h * 0.55, 0.5), toon(PALETTE.trim));
-    f.position.set(-w / 2 + (w / (fins + 1)) * (i + 1), h * 0.3, d / 2 + 0.2);
-    g.add(f);
-  }
-  g.userData.height = y;
-  return g;
-}
+// Blender building variants: [name, width (along street), depth, height]. Mirrors BUILDINGS in assets/blender/build_assets.py.
+const VARIANTS: [string, number, number, number][] = [
+  ['deco_a', 12, 14, 22], ['deco_b', 14, 16, 34], ['deco_c', 10, 12, 14],
+  ['deco_d', 16, 14, 26], ['deco_e', 12, 16, 40], ['deco_f', 14, 12, 18],
+];
+export const STREET_MODELS = [...VARIANTS.map((v) => v[0]), 'lamp'];
 
 export function buildStreet(scene: THREE.Scene) {
   const r = rng(42);
-  const colors = [PALETTE.bldA, PALETTE.bldB, PALETTE.bldC, PALETTE.bldD];
-  const winGeo = new THREE.PlaneGeometry(0.9, 1.2);
-  const windows: THREE.Matrix4[] = [];
   const { halfWalk, zMin, zMax } = STREET;
+  const placements = new Map<string, THREE.Matrix4[]>();
+  const place = (name: string, m: THREE.Matrix4) => { if (!placements.has(name)) placements.set(name, []); placements.get(name)!.push(m); };
 
   for (const side of [-1, 1]) {
     let z = zMin;
+    let last = -1;
     while (z < zMax) {
-      const w = 10 + r() * 8;
-      const d = 12 + r() * 8;
-      const h = 10 + r() * 30;
-      // Leave a gap for landmarks at the north end and the plaza
+      let vi = Math.floor(r() * VARIANTS.length);
+      if (vi === last) vi = (vi + 1) % VARIANTS.length;
+      last = vi;
+      const [name, w, d, h] = VARIANTS[vi];
       const cz = z + w / 2;
-      if (Math.abs(cz - 0) < 7 && side === 1) { z += 14; continue; } // side alley
-      const b = decoBuilding(r, w, d, h, colors[Math.floor(r() * colors.length)]);
-      b.rotation.y = side === -1 ? Math.PI / 2 : -Math.PI / 2;
+      if (side === 1 && Math.abs(cz) < 8) { z += 14; continue; } // side alley for the trash-can egg
       const cx = side * (halfWalk + d / 2 + 0.5);
-      b.position.set(cx, 0, cz);
-      scene.add(b);
+      const m = new THREE.Matrix4().makeRotationY(side === -1 ? Math.PI / 2 : -Math.PI / 2).setPosition(cx, 0, cz);
+      place(name, m);
       addBoxCollider(new THREE.Vector3(cx, h / 2, cz), new THREE.Vector3(d, h, w));
-
-      // windows on the street-facing facade
-      const faceX = side * (halfWalk + 0.45);
-      const cols = Math.floor((w - 2) / 2.2);
-      const rows = Math.floor((h * 0.6 - 3) / 2.6);
-      for (let ry = 0; ry < rows; ry++) {
-        for (let cxI = 0; cxI < cols; cxI++) {
-          if (r() < 0.35) continue; // some windows dark
-          const m = new THREE.Matrix4();
-          m.makeRotationY(side === -1 ? Math.PI / 2 : -Math.PI / 2);
-          m.setPosition(faceX, 4 + ry * 2.6, z + 1.5 + cxI * 2.2);
-          windows.push(m);
-        }
-      }
-      z += w + 0.5;
+      z += w + 0.6;
     }
   }
-  const inst = new THREE.InstancedMesh(winGeo, flat(PALETTE.window), windows.length);
-  windows.forEach((m, i) => inst.setMatrixAt(i, m));
-  scene.add(inst);
 
-  // Street lamps
+  // Street lamps, bulb arm hanging over the road
   for (let z = zMin + 5; z < zMax; z += 18) {
     for (const s of [-1, 1]) {
-      const lamp = new THREE.Group();
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 5, 6), toon(PALETTE.trim));
-      pole.position.y = 2.5;
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6), flat(PALETTE.window));
-      bulb.position.y = 5.1;
-      lamp.add(pole, bulb);
-      lamp.position.set(s * 7, 0, z);
-      scene.add(lamp);
-      addBoxCollider(new THREE.Vector3(s * 7, 2.5, z), new THREE.Vector3(0.3, 5, 0.3));
+      place('lamp', new THREE.Matrix4().makeRotationY(s === -1 ? Math.PI / 2 : -Math.PI / 2).setPosition(s * 7.5, 0.2, z));
+      addBoxCollider(new THREE.Vector3(s * 7.5, 2.5, z), new THREE.Vector3(0.4, 5, 0.4));
     }
   }
 
-  // North boundary
+  for (const [name, mats] of placements) scene.add(instancedModel(name, mats));
+
+  // North boundary + east/west limits
   addBoxCollider(new THREE.Vector3(0, 5, zMax + 22), new THREE.Vector3(80, 10, 2));
-  // East/west limits beyond the buildings
   addBoxCollider(new THREE.Vector3(-60, 5, 0), new THREE.Vector3(2, 10, 300));
   addBoxCollider(new THREE.Vector3(60, 5, 0), new THREE.Vector3(2, 10, 300));
 }

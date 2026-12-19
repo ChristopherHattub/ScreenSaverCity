@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PALETTE } from '../config';
 import { toon, flat } from '../engine/materials';
+import { bakedModel, hasModel } from '../engine/models';
 import { colliders } from '../world/colliders';
 import type { Input } from '../engine/input';
 
@@ -18,11 +19,17 @@ export class Player {
 
   constructor(scene: THREE.Scene, private camera: THREE.PerspectiveCamera) {
     this.mesh = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(RADIUS, HEIGHT - RADIUS * 2, 4, 8), toon(PALETTE.player));
-    body.position.y = HEIGHT / 2;
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.15, 0.1), flat(PALETTE.neon));
-    visor.position.set(0, HEIGHT - 0.35, -RADIUS + 0.02);
-    this.mesh.add(body, visor);
+    if (hasModel('player')) {
+      const model = bakedModel('player', ['antenna_tip']);
+      model.rotation.y = Math.PI; // glTF front is +Z; the controller treats -Z as forward
+      this.mesh.add(model);
+    } else {
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(RADIUS, HEIGHT - RADIUS * 2, 4, 8), toon(PALETTE.player));
+      body.position.y = HEIGHT / 2;
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.15, 0.1), flat(PALETTE.neon));
+      visor.position.set(0, HEIGHT - 0.35, -RADIUS + 0.02);
+      this.mesh.add(body, visor);
+    }
     scene.add(this.mesh);
     this.mesh.rotation.y = this.yaw;
   }

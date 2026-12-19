@@ -6,6 +6,9 @@ import { buildLandmarks } from './world/landmarks';
 import { Player } from './game/player';
 import { Discovery } from './game/discovery';
 import { EGGS } from './content/eggs';
+import { loadModels } from './engine/models';
+import { STREET_MODELS } from './world/city';
+import { LANDMARK_MODELS } from './world/landmarks';
 
 document.title = GAME_NAME;
 const $ = (id: string) => document.getElementById(id)!;
@@ -29,6 +32,12 @@ scene.add(new THREE.HemisphereLight(0xffc6e8, 0x3b2357, 1.4));
 const moonLight = new THREE.DirectionalLight(0xbfa8ff, 1.6);
 moonLight.position.set(-60, 120, -80);
 scene.add(moonLight);
+
+const playBtn = $('play') as HTMLButtonElement;
+playBtn.disabled = true;
+await loadModels([...STREET_MODELS, ...LANDMARK_MODELS, 'player'], (d, n) => { playBtn.textContent = `Loading city ${Math.round((d / n) * 100)}%`; });
+playBtn.disabled = false;
+playBtn.textContent = 'Start exploring';
 
 buildSky(scene);
 buildGround(scene);
