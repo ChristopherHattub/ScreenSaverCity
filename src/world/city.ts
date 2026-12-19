@@ -10,10 +10,11 @@ export function rng(seed: number) {
   return () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
 }
 
-// Blender building variants: [name, width (along street), depth, height]. Mirrors BUILDINGS in assets/blender/build_assets.py.
+// Blender building variants: [name, width (along street), depth, height]. Mirrors BUILDINGS in assets/blender/build_assets.py
+// (deco tower x2, shop with billboard, brownstone, hotel, fire-escape apartments, warehouse, streamline).
 const VARIANTS: [string, number, number, number][] = [
-  ['deco_a', 12, 14, 22], ['deco_b', 14, 16, 34], ['deco_c', 10, 12, 14],
-  ['deco_d', 16, 14, 26], ['deco_e', 12, 16, 40], ['deco_f', 14, 12, 18],
+  ['deco_a', 14, 14, 30], ['deco_b', 16, 16, 42], ['deco_c', 11, 12, 12], ['deco_d', 13, 14, 16],
+  ['deco_e', 14, 16, 32], ['deco_f', 14, 12, 20], ['deco_g', 18, 16, 14], ['deco_h', 16, 14, 24],
 ];
 export const CITY_MODELS = [...VARIANTS.map((v) => v[0]), 'lamp', 'pier', 'palm', 'bridge', 'theater', 'diner', 'lighthouse'];
 

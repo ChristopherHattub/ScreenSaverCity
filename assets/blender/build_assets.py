@@ -21,7 +21,8 @@ PAL = {
     'fin': 0x4a4a72, 'clockFace': 0xfff1d6, 'sidewalk': 0x5a3f8a, 'black': 0x111111, 'umbrella': 0x222233,
     'red': 0xd8434e, 'smoke': 0x6a3a7a, 'mint': 0x6fe3c1, 'gold': 0xe8b84a, 'glass': 0x9ff3ff,
     'bridge': 0xc0395a, 'wood': 0x6a4a5a, 'palmTrunk': 0x5a3a4a, 'palmLeaf': 0x2f8a7a, 'sand': 0xc79ab0,
-    'carBody': 0xd85a8a, 'tire': 0x161020, 'chrome': 0xd8d0f0, 'hullBoat': 0xf1e6ff, 'marquee': 0xffe08a,
+    'carBody': 0xd85a8a, 'windowWarm2': 0xffd27a, 'windowPink': 0xff9ad8, 'windowCyan': 0x8ff0ff, 'windowDim': 0x2a1f5a,
+    'trimLight': 0x8a6ad0, 'stone': 0xb9a3e3, 'awningPink': 0xff5fa8, 'awningTeal': 0x2fb4a8, 'awningGold': 0xe8a84a, 'tire': 0x161020, 'chrome': 0xd8d0f0, 'hullBoat': 0xf1e6ff, 'marquee': 0xffe08a,
 }
 
 def lin(c):
@@ -132,68 +133,338 @@ def export(col, name):
                               export_cameras=False, export_lights=False)
     return path
 
-# ---------- Art Deco buildings ----------
-def windows(col, parent, w, d, z0, z1, x_pad=1.0, cols=None, spacing=2.4, seed=1, side=False):
-    n = cols or max(1, int((w - 2 * x_pad) / 2.2))
-    gap = (w - 2 * x_pad) / n
-    rows = max(1, int((z1 - z0) / spacing))
-    s = seed
-    k = 0
-    for r in range(rows):
-        for c in range(n):
-            s = (s * 1103515245 + 12345) & 0x7fffffff
-            if (s >> 8) % 100 < 30:
-                continue
-            x = -w / 2 + x_pad + gap * (c + 0.5)
-            z = z0 + spacing * (r + 0.5)
-            box(f'win_{k}', col, (min(0.9, gap * 0.6), 0.05, 1.2), (x, -d / 2 - 0.03, z), 'window', parent, emit=True)
-            k += 1
+# ---------- Detailed city buildings ----------
+# Each building is assembled from facade parts, then joined into one mesh per material before export
+# (small files, few draw calls). Front = -Y. Sides get simpler windows so corners read well too.
 
-def deco_building(name, w, d, h, color, tiers, crown, fins, seed):
-    col, root = new_asset(name)
-    z = 0.0
+WINDOW_MIX = [('window', 46), ('windowWarm2', 16), ('windowPink', 9), ('windowCyan', 7), ('windowDim', 22)]
+
+class R:
+    def __init__(self, seed): self.s = seed
+    def __call__(self):
+        self.s = (self.s * 1103515245 + 12345) & 0x7fffffff
+        return (self.s >> 8) / float(1 << 23)
+    def pick(self, weighted):
+        t = self() * sum(w for _, w in weighted)
+        for k, w in weighted:
+            t -= w
+            if t <= 0: return k
+        return weighted[-1][0]
+
+def join_by_material(col, root, keep=()):
+    """Merge every mesh in the asset (except kept subtrees) into one object per material."""
+    bpy.context.window.scene = scene()
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    groups = {}
+    victims = []
+    for o in list(col.objects):
+        if o.type != 'MESH':
+            continue
+        p, kept = o, False
+        while p is not None:
+            if p.name in keep: kept = True
+            p = p.parent
+        if kept:
+            continue
+        ev = o.evaluated_get(dg)
+        me = ev.to_mesh()
+        mname = o.data.materials[0].name if o.data.materials else 'none'
+        bm = groups.setdefault(mname, bmesh.new())
+        tmp = me.copy()
+        tmp.transform(o.matrix_world)
+        bm.from_mesh(tmp)
+        bpy.data.meshes.remove(tmp)
+        ev.to_mesh_clear()
+        victims.append(o)
+    for o in victims:
+        bpy.data.objects.remove(o, do_unlink=True)
+    for mname, bm in groups.items():
+        me = bpy.data.meshes.new(root.name + '_' + mname)
+        bm.to_mesh(me)
+        bm.free()
+        ob = bpy.data.objects.new(root.name + '_' + mname, me)
+        if mname in bpy.data.materials:
+            ob.data.materials.append(bpy.data.materials[mname])
+        col.objects.link(ob)
+        ob.parent = root
+
+def fbox(col, root, side, w, d, u, z, su, sz, out, matkey, emit=False, inset=0.0):
+    """Box attached to a face. side: front (-Y), left (-X), right (+X). u runs along the face, z up, out = thickness proud of the wall."""
+    if side == 'front':
+        return box('p', col, (su, out, sz), (u, -d / 2 - out / 2 + inset, z), matkey, root, emit=emit)
+    x = (-1 if side == 'left' else 1) * (w / 2 + out / 2 - inset)
+    return box('p', col, (out, su, sz), (x, u, z), matkey, root, emit=emit)
+
+def window_unit(col, root, side, w, d, u, z, ww, wh, rnd, style):
+    glass = rnd.pick(WINDOW_MIX)
+    fbox(col, root, side, w, d, u, z, ww + 0.36, wh + 0.36, 0.12, 'trim')                  # frame
+    fbox(col, root, side, w, d, u, z, ww, wh, 0.16, glass, emit=(glass != 'windowDim'))     # glass
+    fbox(col, root, side, w, d, u, z - wh / 2 - 0.26, ww + 0.6, 0.16, 0.3, 'stone')         # sill
+    if style in ('deco', 'hotel', 'streamline'):
+        fbox(col, root, side, w, d, u, z, 0.08, wh, 0.2, 'trim')                            # mullion
+        fbox(col, root, side, w, d, u, z + wh * 0.18, ww, 0.07, 0.2, 'trim')                # transom bar
+    elif style in ('brownstone', 'apartment'):
+        fbox(col, root, side, w, d, u, z + wh / 2 + 0.3, ww + 0.5, 0.3, 0.22, 'stone')       # lintel
+        fbox(col, root, side, w, d, u, z, ww, 0.07, 0.2, 'trim')
+    elif style == 'warehouse':
+        fbox(col, root, side, w, d, u, z + wh / 2 + 0.15, ww + 0.2, 0.25, 0.22, 'stone')
+        for k in (-1, 1):
+            fbox(col, root, side, w, d, u + k * ww / 4, z, 0.06, wh, 0.2, 'trim')
+        fbox(col, root, side, w, d, u, z, ww, 0.06, 0.2, 'trim')
+    # a few windows get a small planter or AC unit
+    if rnd() < 0.08:
+        fbox(col, root, side, w, d, u, z - wh / 2 - 0.55, ww * 0.8, 0.45, 0.5, 'metal')
+    elif rnd() < 0.06:
+        fbox(col, root, side, w, d, u, z - wh / 2 - 0.5, ww * 0.9, 0.35, 0.45, 'palmLeaf')
+
+def facade(col, root, side, w, d, z0, z1, floor_h, rnd, style, color, pilasters=True, courses=True):
+    span = w if side == 'front' else d
+    bays = max(1, int((span - 1.6) / 2.6))
+    bay = (span - 1.2) / bays
+    ww = min(1.3, bay * 0.55)
+    wh = floor_h * 0.52
+    floors = max(1, int((z1 - z0) / floor_h))
+    for f in range(floors):
+        zc = z0 + floor_h * (f + 0.55)
+        for b in range(bays):
+            u = -span / 2 + 0.6 + bay * (b + 0.5)
+            window_unit(col, root, side, w, d, u, zc, ww, wh, rnd, style)
+        if courses and side == 'front':
+            fbox(col, root, side, w, d, 0, z0 + floor_h * f + 0.05, span, 0.12, 0.08, 'trimLight')
+    if pilasters and side == 'front':
+        for b in range(bays + 1):
+            u = -span / 2 + 0.6 + bay * b
+            fbox(col, root, side, w, d, u, (z0 + z1) / 2, 0.42, z1 - z0, 0.22, 'trimLight' if style == 'deco' else color)
+
+SHOP_WORDS = ['CAFE', 'BOOKS', 'RECORDS', 'ARCADE', 'BAR', 'FLOWERS', 'VIDEO', 'PIZZA', 'TOYS', 'LAUNDRY']
+
+def storefront(col, root, w, d, rnd, h=4.2):
+    # base plinth + display windows + door + awning + sign band
+    fbox(col, root, 'front', w, d, 0, 0.3, w, 0.6, 0.3, 'trim')
+    panes = max(2, int((w - 3) / 3.2))
+    pw = (w - 3.0) / panes
+    glow = 'window' if rnd() < 0.6 else ('windowPink' if rnd() < 0.5 else 'windowCyan')
+    for i in range(panes):
+        u = -w / 2 + 1.5 + pw * (i + 0.5)
+        if abs(u) < 1.0:
+            continue
+        fbox(col, root, 'front', w, d, u, 1.9, pw - 0.35, 2.4, 0.12, glow, emit=True)
+        fbox(col, root, 'front', w, d, u, 1.9, pw - 0.15, 2.6, 0.08, 'trim')
+    fbox(col, root, 'front', w, d, 0, 1.45, 1.4, 2.6, 0.18, 'dark')                 # door
+    fbox(col, root, 'front', w, d, 0, 3.0, 1.4, 0.45, 0.18, glow, emit=True)        # transom
+    # striped awning
+    stripes = int(w / 1.2)
+    sw = (w * 0.9) / stripes
+    a_col = rnd.pick([('awningPink', 1), ('awningTeal', 1), ('awningGold', 1)])
+    for i in range(stripes):
+        x = -w * 0.45 + sw * (i + 0.5)
+        box('aw', col, (sw, 1.6, 0.12), (x, -d / 2 - 0.8, h - 0.35), a_col if i % 2 == 0 else 'white', root, rot=(0.32, 0, 0))
+    box('aw_valance', col, (w * 0.9, 0.08, 0.35), (0, -d / 2 - 1.58, h - 0.75), a_col, root)
+    # sign band with neon word
+    fbox(col, root, 'front', w, d, 0, h + 0.55, w * 0.8, 0.9, 0.25, 'trim')
+    word = SHOP_WORDS[int(rnd() * len(SHOP_WORDS))]
+    neon = 'neon' if rnd() < 0.5 else 'cyan'
+    text_mesh('shop_word', col, word, 0.62, (0, -d / 2 - 0.42, h + 0.52), neon, root, extrude=0.03)
+
+def cornice(col, root, w, d, z, color='trim'):
+    box('c1', col, (w + 0.3, d + 0.3, 0.35), (0, 0, z + 0.17), 'stone', root)
+    box('c2', col, (w + 0.7, d + 0.7, 0.3), (0, 0, z + 0.5), color, root)
+    box('c3', col, (w + 0.4, d + 0.4, 0.5), (0, 0, z + 0.9), color, root)
+
+def roof_clutter(col, root, w, d, z, rnd):
+    # parapet
+    for sx in (-1, 1):
+        box('par', col, (0.3, d, 0.9), (sx * (w / 2 - 0.15), 0, z + 0.45), 'trim', root)
+    box('par', col, (w, 0.3, 0.9), (0, d / 2 - 0.15, z + 0.45), 'trim', root)
+    box('par', col, (w, 0.3, 0.9), (0, -d / 2 + 0.15, z + 0.45), 'trim', root)
+    if rnd() < 0.6 and w > 9:   # water tank on legs
+        tx, ty = (rnd() - 0.5) * (w - 5), (rnd() - 0.2) * (d - 5) * 0.5
+        for lx in (-0.9, 0.9):
+            for ly in (-0.9, 0.9):
+                box('leg', col, (0.15, 0.15, 2.2), (tx + lx, ty + ly, z + 1.1), 'trim', root)
+        cyl('tank', col, 1.4, 1.4, 2.6, (tx, ty, z + 3.5), 'wood', root, seg=12)
+        cyl('tank_cap', col, 1.55, 0.1, 1.1, (tx, ty, z + 5.35), 'trim', root, seg=12)
+        for bz in (2.8, 4.2):
+            cyl('hoop', col, 1.45, 1.45, 0.08, (tx, ty, z + bz), 'trim', root, seg=12)
+    for i in range(int(1 + rnd() * 3)):   # AC units / vents
+        ax, ay = (rnd() - 0.5) * (w - 3), (rnd() - 0.5) * (d - 3)
+        box('ac', col, (1.4, 1.0, 0.9), (ax, ay, z + 0.45), 'metalLight', root)
+        cyl('fan', col, 0.35, 0.35, 0.05, (ax, ay, z + 0.92), 'trim', root, seg=8)
+    if rnd() < 0.5:   # antenna with red beacon
+        ax, ay = (rnd() - 0.5) * (w - 3), (rnd() - 0.5) * (d - 3)
+        cyl('mast', col, 0.06, 0.04, 5, (ax, ay, z + 2.5), 'trim', root, seg=5)
+        sphere('beacon', col, 0.18, (ax, ay, z + 5.1), 'red', root, seg=6, rings=4, emit=True)
+
+def billboard(col, root, w, d, z, rnd):
+    bw = min(w * 0.85, 9)
+    for sx in (-1, 1):
+        box('bb_leg', col, (0.2, 0.2, 3.2), (sx * bw * 0.35, 0, z + 1.6), 'trim', root)
+    box('bb_frame', col, (bw + 0.4, 0.4, 3.4), (0, 0, z + 4.6), 'trim', root)
+    key = rnd.pick([('neon', 1), ('cyan', 1), ('marquee', 1)])
+    box('bb_face', col, (bw, 0.1, 3.0), (0, -0.25, z + 4.6), key, root, emit=True)
+    box('bb_stripe', col, (bw * 0.7, 0.12, 0.5), (0, -0.32, z + 4.1), 'trim', root)
+    sphere('bb_dot', col, 0.6, (bw * 0.3, -0.3, z + 5.1), 'white', root, scale=(1, 0.2, 1), seg=10, emit=True)
+
+def deco_crown(col, root, w, d, z, rnd):
+    # stepped ziggurat + sunburst fan + spire
     cw, cd = w, d
-    first = h * (0.62 if tiers > 1 else 1.0)
-    th = first
-    for t in range(tiers):
-        box(f'tier{t}', col, (cw, cd, th), (0, 0, z + th / 2), color, root, bevel=0.08)
-        box(f'band{t}', col, (cw + 0.3, cd + 0.3, 0.4), (0, 0, z + th), 'trim', root)
-        if t == 0:
-            windows(col, root, cw, cd, 3.2, th - 1.0, seed=seed)
-            # ground floor: awning + door + shopfront glow
-            box('awning', col, (cw * 0.6, 1.4, 0.25), (0, -cd / 2 - 0.7, 3.0), 'trim', root, rot=(0.25, 0, 0))
-            box('door', col, (1.4, 0.1, 2.4), (0, -cd / 2 - 0.05, 1.2), 'dark', root)
-            box('shop', col, (cw * 0.6, 0.06, 1.2), (0, -cd / 2 - 0.04, 3.8), 'cyan' if seed % 2 else 'neon', root, emit=True)
-        z += th
-        cw *= 0.72
-        cd *= 0.72
-        th = max(3.0, (h - first) / max(1, tiers - 1))
-    if crown == 'spire':
-        cyl('spire', col, min(cw, cd) * 0.35, 0.05, 8, (0, 0, z + 4), 'trim', root, seg=4, rot=(0, 0, math.pi / 4))
-    elif crown == 'dome':
-        sphere('dome', col, min(cw, cd) * 0.45, (0, 0, z), 'trim', root, half=True)
-    elif crown == 'sign':
-        box('signpost', col, (0.3, 0.3, 3), (0, 0, z + 1.5), 'trim', root)
-        box('sign', col, (cw * 0.9, 0.3, 2.0), (0, 0, z + 3.5), 'neon', root, emit=True)
-    for i in range(fins):
-        x = -w / 2 + w / (fins + 1) * (i + 1)
-        box(f'fin{i}', col, (0.35, 0.5, first * 0.55), (x, -d / 2 - 0.25, first * 0.42), 'trim', root)
-    root['footprint'] = [w, d, h]
+    for i in range(3):
+        cw *= 0.8; cd *= 0.8
+        box('zig', col, (cw, cd, 1.6), (0, 0, z + 0.8 + i * 1.6), 'trimLight' if i % 2 else 'trim', root)
+    top = z + 4.8
+    disc('fan', col, cw * 0.45, (0, -cd / 2 - 0.05, top - 0.2), 'marquee', root, seg=16, emit=True, rot=(math.pi / 2, 0, 0))
+    for k in range(7):
+        a = math.pi * (k + 1) / 8
+        box('ray', col, (0.12, 0.08, cw * 0.45), (math.cos(a) * cw * 0.22, -cd / 2 - 0.1, top - 0.2 + math.sin(a) * cw * 0.22), 'trim', root,
+            rot=(0, -(a - math.pi / 2), 0))
+    cyl('spire', col, 0.5, 0.05, 7, (0, 0, top + 3.5), 'trimLight', root, seg=8)
+    for rz in (1.5, 3.0):
+        cyl('ring', col, 0.45, 0.45, 0.12, (0, 0, top + rz), 'marquee', root, seg=10, emit=True)
+
+def fire_escape(col, root, w, d, u, z0, z1, floor_h):
+    f = int((z1 - z0) / floor_h)
+    for i in range(1, f):
+        z = z0 + floor_h * i
+        box('fe_plat', col, (3.2, 1.1, 0.08), (u, -d / 2 - 0.6, z), 'trim', root)
+        box('fe_rail', col, (3.2, 0.05, 0.9), (u, -d / 2 - 1.15, z + 0.45), 'trim', root)
+        for k in range(5):
+            box('fe_bar', col, (0.04, 0.04, 0.9), (u - 1.6 + k * 0.8, -d / 2 - 1.15, z + 0.45), 'trim', root)
+        ln = math.hypot(floor_h, 2.4)
+        box('fe_stair', col, (0.5, 0.06, ln), (u + (0.4 if i % 2 else -0.4), -d / 2 - 0.85, z + floor_h / 2), 'trim', root,
+            rot=(0, (1 if i % 2 else -1) * math.atan2(2.4, floor_h), 0))
+
+def blade_sign(col, root, d, z, word, h_each=1.7):
+    n = len(word)
+    hh = n * h_each + 1
+    box('blade', col, (0.4, 1.6, hh), (0, -d / 2 - 0.9, z), 'trim', root)
+    box('blade_glow', col, (0.5, 1.4, hh - 0.3), (0, -d / 2 - 0.9, z), 'neon', root, emit=True)
+    for i, ch in enumerate(word):
+        for sx in (-1, 1):
+            text_mesh('blade_l', col, ch, 1.2, (sx * 0.28, -d / 2 - 0.9, z + hh / 2 - 1.1 - i * h_each), 'marquee', root,
+                      rot=(math.pi / 2, 0, sx * math.pi / 2))
+
+def side_windows(col, root, w, d, z0, z1, floor_h, rnd, style):
+    for side in ('left', 'right'):
+        facade(col, root, side, w, d, z0, z1, floor_h, rnd, style, None, pilasters=False, courses=False)
+
+def city_building(name, style, w, d, h, color, seed):
+    col, root = new_asset(name)
+    rnd = R(seed)
+    fh = 3.2 if style != 'warehouse' else 4.4
+    if style in ('deco', 'hotel'):
+        # tiered tower: base block then setbacks
+        base_h = h * 0.6
+        box('body', col, (w, d, base_h), (0, 0, base_h / 2), color, root)
+        storefront(col, root, w, d, rnd)
+        facade(col, root, 'front', w, d, 5.0, base_h - 0.8, fh, rnd, style, color)
+        side_windows(col, root, w, d, 5.0, base_h - 0.8, fh, rnd, style)
+        cornice(col, root, w, d, base_h, 'trimLight' if style == 'deco' else 'trim')
+        z, cw, cd = base_h + 1.2, w * 0.78, d * 0.78
+        upper = h - z
+        box('upper', col, (cw, cd, upper), (0, 0, z + upper / 2), color, root)
+        facade(col, root, 'front', cw, cd, z + 0.4, h - 0.6, fh, rnd, style, color)
+        side_windows(col, root, cw, cd, z + 0.4, h - 0.6, fh, rnd, style)
+        cornice(col, root, cw, cd, h)
+        if style == 'deco':
+            deco_crown(col, root, cw, cd, h + 1.2, rnd)
+        else:
+            roof_clutter(col, root, cw, cd, h + 1.2, rnd)
+            blade_sign(col, root, d, base_h * 0.55, 'HOTEL')
+            box('canopy', col, (5, 2.6, 0.3), (0, -d / 2 - 1.3, 3.6), 'marquee', root, emit=True)
+    elif style == 'streamline':
+        box('body', col, (w - d * 0.0, d, h), (0, 0, h / 2), color, root)
+        storefront(col, root, w, d, rnd)
+        # horizontal ribbon windows + rounded corner tower
+        for f in range(int((h - 5) / fh)):
+            z = 5 + fh * (f + 0.55)
+            fbox(col, root, 'front', w, d, -0.8, z, w - 3.4, fh * 0.45, 0.14, rnd.pick(WINDOW_MIX), emit=True)
+            fbox(col, root, 'front', w, d, 0, z - fh * 0.32, w, 0.35, 0.3, 'trimLight')
+        cyl('corner', col, 2.2, 2.2, h + 3, (w / 2 - 1.0, -d / 2 + 1.0, (h + 3) / 2), 'trimLight', root, seg=16)
+        for f in range(int((h - 2) / 2.2)):
+            cyl('corner_band', col, 2.3, 2.3, 0.18, (w / 2 - 1.0, -d / 2 + 1.0, 3 + f * 2.2), 'trim', root, seg=16)
+        cyl('corner_glow', col, 2.25, 2.25, 1.2, (w / 2 - 1.0, -d / 2 + 1.0, h + 1.5), 'cyan', root, seg=16, emit=True)
+        side_windows(col, root, w, d, 5, h - 1, fh, rnd, 'deco')
+        cornice(col, root, w, d, h)
+        roof_clutter(col, root, w * 0.8, d * 0.8, h + 1.2, rnd)
+    elif style == 'brownstone':
+        box('body', col, (w, d, h), (0, 0, h / 2), color, root)
+        box('base', col, (w + 0.1, d + 0.1, 3.4), (0, 0, 1.7), 'stone', root)
+        # stoop
+        for i in range(5):
+            box('stoop', col, (2.4, 0.5, 0.3), (0, -d / 2 - 2.2 + i * 0.45, 0.15 + i * 0.3), 'stone', root)
+        for sx in (-1, 1):
+            box('stoop_rail', col, (0.1, 2.4, 0.9), (sx * 1.25, -d / 2 - 1.2, 1.5), 'trim', root, rot=(-0.55, 0, 0))
+        fbox(col, root, 'front', w, d, 0, 2.8, 1.5, 2.6, 0.2, 'dark')
+        fbox(col, root, 'front', w, d, 0, 4.3, 1.5, 0.5, 0.2, 'window', emit=True)
+        # bay windows: protruding boxes over two bays
+        for u in (-w / 4, w / 4):
+            box('bay', col, (w * 0.32, 1.0, h - 5.5), (u, -d / 2 - 0.5, 3.6 + (h - 5.5) / 2), color, root)
+        facade(col, root, 'front', w, d + 2.0, 3.8, h - 1.0, fh, rnd, 'brownstone', color, pilasters=False)
+        side_windows(col, root, w, d, 3.8, h - 1.0, fh, rnd, 'brownstone')
+        cornice(col, root, w, d, h)
+        for i in range(int(w / 1.6)):
+            box('bracket', col, (0.25, 0.5, 0.5), (-w / 2 + 0.8 + i * 1.6, -d / 2 - 0.35, h - 0.1), 'stone', root)
+        roof_clutter(col, root, w, d, h + 1.2, rnd)
+    elif style == 'apartment':
+        box('body', col, (w, d, h), (0, 0, h / 2), color, root)
+        storefront(col, root, w, d, rnd)
+        facade(col, root, 'front', w, d, 5.0, h - 0.8, fh, rnd, 'apartment', color, pilasters=False)
+        side_windows(col, root, w, d, 5.0, h - 0.8, fh, rnd, 'apartment')
+        fire_escape(col, root, w, d, -w / 4, 5.0, h - 0.8, fh)
+        cornice(col, root, w, d, h)
+        roof_clutter(col, root, w, d, h + 1.2, rnd)
+    elif style == 'warehouse':
+        box('body', col, (w, d, h), (0, 0, h / 2), color, root)
+        # brick courses
+        for z in range(1, int(h), 2):
+            fbox(col, root, 'front', w, d, 0, z, w, 0.12, 0.05, 'trimLight')
+        bays = int((w - 2) / 4)
+        for b in range(bays):
+            u = -w / 2 + 1 + (w - 2) / bays * (b + 0.5)
+            for zc in (3.6, 9.0):
+                if zc + 3 > h: continue
+                window_unit(col, root, 'front', w, d, u, zc, 2.4, 3.2, rnd, 'warehouse')
+                sphere('arch', col, 1.4, (u, -d / 2 - 0.08, zc + 1.6), 'trim', root, scale=(1, 0.08, 0.7), seg=12)
+        side_windows(col, root, w, d, 2, h - 1, 4.4, rnd, 'warehouse')
+        # sawtooth roof + smokestacks
+        n = int(d / 4)
+        for i in range(n):
+            box('saw', col, (w, 0.3, 3.0), (0, -d / 2 + 2 + i * 4, h + 1.0), color, root, rot=(-0.75, 0, 0))
+            box('saw_glass', col, (w * 0.9, 0.12, 1.4), (0, -d / 2 + 1.4 + i * 4, h + 1.0), 'windowCyan', root, emit=True, rot=(0.6, 0, 0))
+        for k, sx in enumerate((-w / 3, w / 4)):
+            hh = 14 + k * 4
+            cyl('stack', col, 1.0, 0.8, hh, (sx, d / 4, h + hh / 2), 'trimLight', root, seg=12)
+            for bz in range(3):
+                cyl('stack_band', col, 1.05, 1.05, 0.3, (sx, d / 4, h + 2 + bz * hh / 3.2), 'red' if bz == 2 else 'trim', root, seg=12)
+        fbox(col, root, 'front', w, d, 0, h - 1.2, w * 0.6, 1.2, 0.3, 'trim')
+        text_mesh('ware_word', col, 'FACTORY', 0.8, (0, -d / 2 - 0.48, h - 1.25), 'marquee', root, extrude=0.03)
+    elif style == 'shop':
+        box('body', col, (w, d, h), (0, 0, h / 2), color, root)
+        storefront(col, root, w, d, rnd)
+        facade(col, root, 'front', w, d, 5.0, h - 0.6, fh, rnd, 'deco', color)
+        side_windows(col, root, w, d, 5.0, h - 0.6, fh, rnd, 'deco')
+        cornice(col, root, w, d, h)
+        billboard(col, root, w, d, h + 1.2, rnd)
+    join_by_material(col, root)
     return col
 
 BUILDINGS = [
-    ('deco_a', 12, 14, 22, 'bldA', 2, 'spire', 3, 11),
-    ('deco_b', 14, 16, 34, 'bldB', 3, 'dome', 2, 22),
-    ('deco_c', 10, 12, 14, 'bldC', 1, 'sign', 2, 33),
-    ('deco_d', 16, 14, 26, 'bldD', 2, 'none', 4, 44),
-    ('deco_e', 12, 16, 40, 'bldA', 3, 'spire', 2, 55),
-    ('deco_f', 14, 12, 18, 'bldC', 2, 'sign', 3, 66),
+    # name, style, width (along street), depth, height, colour, seed
+    ('deco_a', 'deco', 14, 14, 30, 'bldA', 11),
+    ('deco_b', 'deco', 16, 16, 42, 'bldB', 22),
+    ('deco_c', 'shop', 11, 12, 12, 'bldC', 33),
+    ('deco_d', 'brownstone', 13, 14, 16, 'bldD', 44),
+    ('deco_e', 'hotel', 14, 16, 32, 'bldA', 55),
+    ('deco_f', 'apartment', 14, 12, 20, 'bldC', 66),
+    ('deco_g', 'warehouse', 18, 16, 14, 'bldD', 77),
+    ('deco_h', 'streamline', 16, 14, 24, 'bldB', 88),
 ]
 
 def build_buildings():
     out = []
-    for (n, w, d, h, c, t, cr, f, s) in BUILDINGS:
-        col = deco_building(n, w, d, h, c, t, cr, f, s)
+    for (n, style, w, d, h, c, seed) in BUILDINGS:
+        col = city_building(n, style, w, d, h, c, seed)
         out.append(export(col, n))
     return out
 

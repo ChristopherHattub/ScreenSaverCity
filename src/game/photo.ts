@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { GAME_NAME } from '../config';
 
 // Photo mode: grabs the current frame, adds a branded caption bar, and offers share / save.
-export async function takePhoto(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, found: number, total: number, place: string) {
-  renderer.render(scene, camera);
+export async function takePhoto(renderer: THREE.WebGLRenderer, render: () => void, found: number, total: number, place: string) {
+  render();
   const src = renderer.domElement;
   const w = src.width, h = src.height;
   const shot = document.createElement('canvas');

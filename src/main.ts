@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { GAME_NAME, GAME_TAGLINE, PALETTE } from './config';
 import { Input } from './engine/input';
 import { buildSky, buildGround, buildCity, buildSkyline, CITY_MODELS } from './world/city';
@@ -27,7 +31,7 @@ const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in win
 if (isTouch) document.body.classList.add('is-touch');
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouch, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.5 : 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.25 : 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
@@ -136,7 +140,7 @@ async function photo() {
   photoOpen = true;
   document.exitPointerLock?.();
   $('hud').style.visibility = 'hidden';
-  const { blob, url } = await takePhoto(renderer, scene, camera, discovery.found.size, discovery.total, placeName(player.pos));
+  const { blob, url } = await takePhoto(renderer, () => composer.render(), discovery.found.size, discovery.total, placeName(player.pos));
   $('hud').style.visibility = '';
   showPhoto(blob, url, () => { photoOpen = false; });
 }
@@ -156,9 +160,20 @@ if (qs.has('fp')) player.firstPerson = true;
 const at = qs.get('at')?.split(',').map(Number);
 if (at && at.length >= 2 && at.every(Number.isFinite)) { player.pos.x = at[0]; player.pos.z = at[1]; player.mesh.position.copy(player.pos); if (at[2] !== undefined) player.yaw = player.mesh.rotation.y = THREE.MathUtils.degToRad(at[2]); }
 
+// Glow on neon signs and lit windows. Lighter settings on phones and with ?lowfx.
+const lowFx = isTouch || qs.has('lowfx');
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), lowFx ? 0.55 : 0.7, 0.45, 0.8);
+if (!qs.has('nofx')) composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
 function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
+  composer.setPixelRatio(renderer.getPixelRatio());
+  composer.setSize(w, h);
+  bloom.resolution.set(lowFx ? w / 3 : w / 2, lowFx ? h / 3 : h / 2);
   camera.aspect = w / h;
   camera.fov = w < h ? 80 : 70;
   camera.updateProjectionMatrix();
@@ -206,6 +221,6 @@ renderer.setAnimationLoop(() => {
   skyCycle.update(dt);
   lore.update(t);
   if (!paused) discovery.update(player.pos, camera);
-  renderer.render(scene, camera);
+  composer.render();
   input.endFrame();
 });
