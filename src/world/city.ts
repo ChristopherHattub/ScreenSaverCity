@@ -21,7 +21,7 @@ export const CITY_MODELS = [...VARIANTS.map((v) => v[0]), 'lamp', 'pier', 'palm'
 export const NEAR_RESERVED: [number, number][] = [[-110, 32], [-40, 20], [30, 18], [70, 8]];
 export const FAR_RESERVED: [number, number][] = [[60, 18]];
 
-export function buildSky(scene: THREE.Scene) {
+export function buildSky(scene: THREE.Scene): THREE.ShaderMaterial {
   const geo = new THREE.SphereGeometry(1500, 32, 16);
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
@@ -44,6 +44,7 @@ export function buildSky(scene: THREE.Scene) {
   moon.position.set(-300, 420, -1200);
   moon.lookAt(0, 0, 0);
   scene.add(moon);
+  return mat;
 }
 
 function plate(scene: THREE.Scene, x0: number, x1: number, z0: number, z1: number, y: number, color: number) {

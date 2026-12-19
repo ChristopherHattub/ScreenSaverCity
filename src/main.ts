@@ -7,6 +7,10 @@ import { Player } from './game/player';
 import { Discovery } from './game/discovery';
 import { EGGS } from './content/eggs';
 import { loadModels } from './engine/models';
+import { Ambience } from './engine/audio';
+import { SkyCycle } from './world/sky-cycle';
+import { takePhoto, showPhoto } from './game/photo';
+import { WORLD, ISLANDS } from './world/layout';
 import { Vehicle, Traffic } from './game/vehicles';
 import { CAR_COLORS } from './config';
 import { LANDMARK_MODELS } from './world/landmarks';
@@ -29,7 +33,8 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(PALETTE.fog, 60, 650);
 const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 3200);
 
-scene.add(new THREE.HemisphereLight(0xffc6e8, 0x3b2357, 1.4));
+const hemi = new THREE.HemisphereLight(0xffc6e8, 0x3b2357, 1.4);
+scene.add(hemi);
 const moonLight = new THREE.DirectionalLight(0xbfa8ff, 1.6);
 moonLight.position.set(-60, 120, -80);
 scene.add(moonLight);
@@ -40,7 +45,8 @@ await loadModels([...CITY_MODELS, ...LANDMARK_MODELS, 'player', 'car', 'speedboa
 playBtn.disabled = false;
 playBtn.textContent = 'Start exploring';
 
-buildSky(scene);
+const skyMat = buildSky(scene);
+const skyCycle = new SkyCycle(skyMat, scene.fog as THREE.Fog, hemi);
 buildGround(scene);
 buildCity(scene);
 buildSkyline(scene);
@@ -98,7 +104,35 @@ $('bookBtn').addEventListener('click', openBook);
 $('closeBook').addEventListener('click', () => book.classList.add('hidden'));
 $('resetBook').addEventListener('click', () => { discovery.reset(); updateCount(); openBook(); });
 addEventListener('keydown', (e) => { if (e.code === 'KeyG') book.classList.contains('hidden') ? openBook() : book.classList.add('hidden'); });
+const ambience = new Ambience();
+const soundBtn = $('soundBtn');
+const syncSound = () => { soundBtn.textContent = ambience.muted ? 'Sound off' : 'Sound on'; };
+syncSound();
+soundBtn.addEventListener('click', () => { ambience.start(); ambience.toggle(); syncSound(); });
+addEventListener('keydown', (e) => { if (e.code === 'KeyM') { ambience.toggle(); syncSound(); } });
+
+function placeName(p: THREE.Vector3) {
+  if (Math.abs(p.x - WORLD.bridge.x) < 8 && p.z < 0 && p.z > -220) return 'The Bridge';
+  for (const i of ISLANDS) if ((p.x - i.x) ** 2 + (p.z - i.z) ** 2 < (i.r + 6) ** 2) return i.name === 'lighthouse' ? 'Lighthouse Island' : i.name === 'palm' ? 'Palm Island' : 'The Rocks';
+  if (p.z >= 0) return 'Main Street';
+  if (p.z <= -220) return 'Across the Bay';
+  return 'The Bay';
+}
+let photoOpen = false;
+async function photo() {
+  if (photoOpen) return;
+  photoOpen = true;
+  document.exitPointerLock?.();
+  $('hud').style.visibility = 'hidden';
+  const { blob, url } = await takePhoto(renderer, scene, camera, discovery.found.size, discovery.total, placeName(player.pos));
+  $('hud').style.visibility = '';
+  showPhoto(blob, url, () => { photoOpen = false; });
+}
+$('photoBtn').addEventListener('click', () => { void photo(); });
+addEventListener('keydown', (e) => { if (e.code === 'KeyP' && $('start').classList.contains('hidden')) void photo(); });
+
 $('play').addEventListener('click', () => {
+  ambience.start();
   $('start').classList.add('hidden');
   if (!isTouch) canvas.requestPointerLock();
 });
@@ -127,7 +161,7 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
   input.poll();
-  const paused = !$('start').classList.contains('hidden') || !book.classList.contains('hidden');
+  const paused = !$('start').classList.contains('hidden') || !book.classList.contains('hidden') || photoOpen;
   // Enter / exit vehicles
   let near: Vehicle | null = null;
   if (!player.vehicle) {
@@ -152,6 +186,7 @@ renderer.setAnimationLoop(() => {
   for (const v of vehicles) if (v !== player.vehicle) v.idle(dt);
   traffic.update(paused ? 0 : dt, [player.pos, ...vehicles.filter((v) => v.kind === 'car').map((v) => v.pos)]);
   for (const l of landmarks) l.update?.(t);
+  skyCycle.update(dt);
   if (!paused) discovery.update(player.pos, camera);
   renderer.render(scene, camera);
   input.endFrame();

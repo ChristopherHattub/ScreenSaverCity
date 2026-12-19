@@ -32,3 +32,7 @@ body.is-touch .desk, body:not(.is-touch) .touch { display: none; }
 #prompt.show { display: block; }
 #speed { position: absolute; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); font-weight: 800; font-size: 22px; text-shadow: 0 2px 0 #22124a; display: none; }
 body.is-touch #speed { right: auto; left: 50%; transform: translateX(-50%); bottom: calc(150px + env(safe-area-inset-bottom)); }
+.photo img { max-width: min(92vw, 1100px); max-height: 70vh; border-radius: 12px; border: 3px solid #ffb86b; box-shadow: 0 8px 0 #22124a; }
+a.big { text-decoration: none; display: inline-block; }
+.hud-right { display: flex; gap: 8px; }
+.tbtn.photo-btn { right: 24px; top: calc(64px + env(safe-area-inset-top)); width: 58px; height: 58px; font-size: 11px; }
