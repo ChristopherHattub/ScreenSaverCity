@@ -19,7 +19,7 @@ PAL = {
     'dark': 0x1c0d2e, 'phone': 0x1f4fbf, 'phoneDark': 0x163a8c, 'metal': 0x5a6a7a, 'metalLight': 0x6a7a8a,
     'eyes': 0x9dff7a, 'saucer': 0xbfc7d6, 'lava': 0xff7a3c, 'rock': 0x3a1a52, 'robot': 0x24123a,
     'fin': 0x4a5a72, 'clockFace': 0xfff1d6, 'sidewalk': 0x6b4a8a, 'black': 0x111111, 'umbrella': 0x222233,
-    'red': 0xd8434e, 'smoke': 0x6a3a7a,
+    'red': 0xd8434e, 'smoke': 0x6a3a7a, 'mint': 0x6fe3c1, 'gold': 0xe8b84a, 'glass': 0x9ff3ff,
 }
 
 def lin(c):
@@ -223,15 +223,24 @@ def build_clock_tower():
     return export(col, 'clock_tower')
 
 def build_phone_box():
+    # Original design: mint Art Deco phone booth with a rounded cap, gold trim and a ringing bell light.
     col, root = new_asset('phone_box')
-    box('body', col, (1.4, 1.4, 2.6), (0, 0, 1.4), 'phone', root, bevel=0.03)
-    box('plinth', col, (1.6, 1.6, 0.15), (0, 0, 0.075), 'phoneDark', root)
-    box('roof', col, (1.55, 1.55, 0.3), (0, 0, 2.85), 'phoneDark', root)
-    box('sign', col, (1.1, 0.04, 0.22), (0, -0.73, 2.55), 'white', root, emit=True)
-    for sx in (-0.32, 0.32):
-        for z in (1.9, 2.3):
-            box(f'pane_{sx}_{z}', col, (0.45, 0.04, 0.32), (sx, -0.71, z), 'window', root, emit=True)
-    sphere('lamp_light', col, 0.13, (0, 0, 3.15), 'white', root, emit=True)
+    box('plinth', col, (1.7, 1.7, 0.18), (0, 0, 0.09), 'gold', root)
+    for sx in (-0.7, 0.7):
+        for sy in (-0.7, 0.7):
+            cyl(f'post{sx}{sy}', col, 0.09, 0.09, 2.5, (sx, sy, 1.43), 'mint', root, seg=8)
+    box('back', col, (1.4, 0.08, 2.5), (0, 0.68, 1.43), 'mint', root)
+    for sx in (-0.68, 0.68):
+        box(f'side{sx}', col, (0.06, 1.3, 1.2), (sx, 0, 0.8), 'mint', root)
+    box('glass_front', col, (1.3, 0.04, 1.2), (0, -0.66, 2.0), 'glass', root, emit=True)
+    for sx in (-0.66, 0.66):
+        box(f'glass_side{sx}', col, (0.04, 1.3, 1.2), (sx, 0, 2.0), 'glass', root, emit=True)
+    box('kick', col, (1.4, 0.06, 0.7), (0, -0.68, 0.55), 'mint', root)
+    box('band', col, (1.6, 1.6, 0.14), (0, 0, 2.72), 'gold', root)
+    sphere('cap', col, 0.85, (0, 0, 2.75), 'mint', root, scale=(1, 1, 0.55), seg=16, half=True)
+    box('phone_unit', col, (0.4, 0.15, 0.55), (0, 0.55, 1.5), 'dark', root)
+    box('handset', col, (0.12, 0.1, 0.45), (0.15, 0.45, 1.55), 'gold', root)
+    sphere('bell', col, 0.16, (0, 0, 3.25), 'gold', root, emit=True)
     return export(col, 'phone_box')
 
 def build_rain_bench():

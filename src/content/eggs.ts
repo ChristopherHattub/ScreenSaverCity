@@ -11,13 +11,13 @@ export interface EggDef {
 }
 
 export const EGGS: EggDef[] = [
-  { id: 'clock-tower', name: 'The Clock Tower', hint: 'Someone left their board on the steps at the north end.', mode: 'near', radius: 9 },
-  { id: 'phone-box', name: 'Blue Phone Box', hint: 'Bigger on the inside, apparently.', mode: 'near', radius: 4 },
-  { id: 'rain-bench', name: 'Rainy Day Bench', hint: 'An umbrella and a bench. Life is like a box of...', mode: 'near', radius: 4 },
-  { id: 'alley-lurkers', name: 'Alley Lurkers', hint: 'Check the trash cans in the side alley. Cowabunga?', mode: 'near', radius: 5 },
+  { id: 'clock-tower', name: 'The Clock Tower', hint: 'Someone left a glowing board on the courthouse steps.', mode: 'near', radius: 9 },
+  { id: 'phone-box', name: 'The Ringing Booth', hint: 'It only rings when nobody is close enough to answer.', mode: 'near', radius: 4 },
+  { id: 'rain-bench', name: 'Rainy Day Bench', hint: 'Somebody left their umbrella. It never seems to rain here.', mode: 'near', radius: 4 },
+  { id: 'alley-lurkers', name: 'Alley Lurkers', hint: 'The trash cans in the side alley are watching you.', mode: 'near', radius: 5 },
   { id: 'giant-ape', name: 'Ape on the Tower', hint: 'Look at the skyline from the waterfront.', mode: 'spot', zone: { zMax: -70 }, maxAngleDeg: 6 },
   { id: 'cow-abduction', name: 'Cow Abduction', hint: 'Something is hovering over the bay.', mode: 'spot', zone: { zMax: -70 }, maxAngleDeg: 8 },
-  { id: 'water-fin', name: 'Something in the Water', hint: "You're gonna need a bigger seawall.", mode: 'spot', zone: { zMax: -80 }, maxAngleDeg: 10 },
+  { id: 'water-fin', name: 'Something in the Water', hint: 'That boat in the harbor has company.', mode: 'spot', zone: { zMax: -80 }, maxAngleDeg: 10 },
   { id: 'volcano', name: 'The Volcano', hint: 'Far shore, glowing.', mode: 'spot', zone: { zMax: -70 }, maxAngleDeg: 6 },
   { id: 'big-robot', name: 'The Big Robot', hint: 'Far shore, standing very still. For now.', mode: 'spot', zone: { zMax: -70 }, maxAngleDeg: 6 },
 ];

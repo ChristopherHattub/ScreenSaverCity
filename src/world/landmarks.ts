@@ -32,12 +32,14 @@ export function buildLandmarks(scene: THREE.Scene): Landmark[] {
     out.push({ id: 'clock-tower', object: g, update: (t) => { board.position.y = y0 + Math.sin(t * 2) * 0.15; board.rotation.z = Math.sin(t * 1.3) * 0.05; } });
   }
 
-  // Blue phone box, left sidewalk, facing the road
+  // Ringing booth, left sidewalk, facing the road
   {
-    const g = put(scene, 'phone_box', ['lamp_light'], v(-8.6, 0.2, 80), Math.PI / 2);
-    const light = node(g, 'lamp_light');
+    const g = put(scene, 'phone_box', ['bell', 'handset'], v(-8.6, 0.2, 80), Math.PI / 2);
+    const light = node(g, 'bell');
+    const handset = node(g, 'handset');
+    const hy = handset.position.y;
     addBoxCollider(v(-8.6, 1.5, 80), v(1.6, 3, 1.6));
-    out.push({ id: 'phone-box', object: g, update: (t) => { light.visible = Math.sin(t * 3) > 0; } });
+    out.push({ id: 'phone-box', object: g, update: (t) => { const ring = Math.sin(t * 0.7) > 0.3; light.visible = ring && Math.sin(t * 18) > 0; handset.position.y = hy + (ring ? Math.abs(Math.sin(t * 30)) * 0.03 : 0); } });
   }
 
   // Rainy day bench, right sidewalk

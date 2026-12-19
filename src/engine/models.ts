@@ -6,6 +6,7 @@ import { toon, flat } from './materials';
 // Blender material naming convention: 'pal_<key>' = toon shaded, 'emit_<key>' = unlit glow.
 function convertMaterial(src: THREE.Material): THREE.Material {
   const color = (src as THREE.MeshStandardMaterial).color?.getHex(THREE.SRGBColorSpace) ?? 0xffffff;
+  if (src.name.startsWith('emit_glass')) return flat(color, { transparent: true, opacity: 0.35, depthWrite: false });
   return src.name.startsWith('emit_') ? flat(color) : toon(color);
 }
 
