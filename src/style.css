@@ -36,3 +36,10 @@ body.is-touch #speed { right: auto; left: 50%; transform: translateX(-50%); bott
 a.big { text-decoration: none; display: inline-block; }
 .hud-right { display: flex; gap: 8px; }
 .tbtn.photo-btn { right: 24px; top: calc(64px + env(safe-area-inset-top)); width: 58px; height: 58px; font-size: 11px; }
+#dialog { position: absolute; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(640px, 92vw); background: rgba(20,11,54,.92); border: 2px solid #ffb86b; border-radius: 14px; padding: 14px 18px; display: none; pointer-events: auto; cursor: pointer; box-shadow: 0 6px 0 #22124a; }
+#dialog.show { display: block; }
+#dialog b { color: #ffb86b; display: block; margin-bottom: 6px; }
+#dialog p { margin: 0 0 8px; line-height: 1.45; }
+#dialog span { font-size: 12px; opacity: .6; }
+#book h3 { margin: 14px 0 4px; color: #ffb86b; font-size: 15px; }
+#book li.note p { margin: 4px 0 0; font-size: 13px; opacity: .85; }

@@ -10,6 +10,7 @@ import { loadModels } from './engine/models';
 import { Ambience } from './engine/audio';
 import { SkyCycle } from './world/sky-cycle';
 import { takePhoto, showPhoto } from './game/photo';
+import { Lore } from './game/lore';
 import { WORLD, ISLANDS } from './world/layout';
 import { Vehicle, Traffic } from './game/vehicles';
 import { CAR_COLORS } from './config';
@@ -69,6 +70,7 @@ const vehicles: Vehicle[] = [
 ];
 for (const v of vehicles) scene.add(v.root);
 const traffic = new Traffic(scene);
+const lore = new Lore(scene, () => discovery.found.size);
 const prompt = $('prompt');
 const speedo = $('speed');
 
@@ -88,7 +90,7 @@ discovery.onFound = (egg) => { updateCount(); showToast(`Found: ${egg.name}`); }
 const book = $('book');
 const openBook = () => {
   const list = $('bookList');
-  list.replaceChildren(...EGGS.map((e) => {
+  const eggItems = EGGS.map((e) => {
     const li = document.createElement('li');
     const found = discovery.found.has(e.id);
     li.className = found ? 'found' : '';
@@ -96,13 +98,23 @@ const openBook = () => {
     const s = document.createElement('span'); s.textContent = e.hint;
     li.append(b, s);
     return li;
-  }));
+  });
+  const h1 = document.createElement('h3'); h1.textContent = `Secrets ${discovery.found.size}/${discovery.total}`;
+  const h2 = document.createElement('h3'); h2.textContent = `Notes ${lore.readNotes().length}/${lore.notesTotal}`;
+  const noteItems = lore.readNotes().map((n) => {
+    const li = document.createElement('li'); li.className = 'note found';
+    const b = document.createElement('b'); b.textContent = n.title;
+    const p = document.createElement('p'); p.textContent = n.text;
+    li.append(b, p);
+    return li;
+  });
+  list.replaceChildren(h1, ...eggItems, h2, ...noteItems);
   book.classList.remove('hidden');
   document.exitPointerLock?.();
 };
 $('bookBtn').addEventListener('click', openBook);
 $('closeBook').addEventListener('click', () => book.classList.add('hidden'));
-$('resetBook').addEventListener('click', () => { discovery.reset(); updateCount(); openBook(); });
+$('resetBook').addEventListener('click', () => { discovery.reset(); lore.reset(); updateCount(); openBook(); });
 addEventListener('keydown', (e) => { if (e.code === 'KeyG') book.classList.contains('hidden') ? openBook() : book.classList.add('hidden'); });
 const ambience = new Ambience();
 const soundBtn = $('soundBtn');
@@ -154,30 +166,35 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-if (qs.has('debug')) (window as unknown as Record<string, unknown>).__game = { player, vehicles, discovery, renderer };
+if (qs.has('debug')) (window as unknown as Record<string, unknown>).__game = { player, vehicles, discovery, renderer, lore };
 
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
   input.poll();
-  const paused = !$('start').classList.contains('hidden') || !book.classList.contains('hidden') || photoOpen;
-  // Enter / exit vehicles
+  const paused = !$('start').classList.contains('hidden') || !book.classList.contains('hidden') || photoOpen || lore.open;
+  // Interactions: dialogue advance, then vehicles / notes / residents (closest wins)
   let near: Vehicle | null = null;
+  let thing = (!player.vehicle && !lore.open) ? lore.nearest(player.pos) : null;
   if (!player.vehicle) {
     let best = 5;
     for (const v of vehicles) { const d = v.pos.distanceTo(player.pos); if (d < best) { best = d; near = v; } }
+    if (near && thing && thing.pos.distanceTo(player.pos) > near.pos.distanceTo(player.pos)) thing = null;
+    if (thing) near = null;
   }
-  if (!paused && input.interactPressed) {
+  if (input.interactPressed && lore.open) lore.advance();
+  else if (!paused && input.interactPressed) {
     if (player.vehicle) {
       const spot = player.vehicle.exitSpot();
       if (spot) player.exit(spot); else showToast('Get closer to land to get out');
-    } else if (near) player.enter(near);
+    } else if (thing) thing.act();
+    else if (near) player.enter(near);
   }
-  const label = player.vehicle ? (player.vehicle.kind === 'boat' ? 'Get out' : 'Get out') : near ? (near.kind === 'boat' ? 'Take the boat' : 'Drive') : '';
-  prompt.textContent = player.vehicle ? '' : near ? (isTouch ? '' : `E: ${label}`) : '';
+  const label = player.vehicle ? 'Get out' : thing ? thing.label : near ? (near.kind === 'boat' ? 'Take the boat' : 'Drive') : '';
+  prompt.textContent = player.vehicle || lore.open ? '' : label ? (isTouch ? '' : `E: ${label}`) : '';
   prompt.classList.toggle('show', !!prompt.textContent && !paused);
-  if (input.useButton) { input.useButton.textContent = label; input.useButton.classList.toggle('hidden', !label || paused); }
+  if (input.useButton) { input.useButton.textContent = lore.open ? 'Next' : label.replace('Talk to ', 'Talk'); input.useButton.classList.toggle('hidden', lore.open ? false : (!label || paused)); }
   speedo.style.display = player.vehicle ? 'block' : 'none';
   if (player.vehicle) speedo.textContent = `${Math.round(Math.abs(player.vehicle.speed) * 2.237)} mph`;
 
@@ -187,6 +204,7 @@ renderer.setAnimationLoop(() => {
   traffic.update(paused ? 0 : dt, [player.pos, ...vehicles.filter((v) => v.kind === 'car').map((v) => v.pos)]);
   for (const l of landmarks) l.update?.(t);
   skyCycle.update(dt);
+  lore.update(t);
   if (!paused) discovery.update(player.pos, camera);
   renderer.render(scene, camera);
   input.endFrame();
